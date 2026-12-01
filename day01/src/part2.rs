@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -7,7 +8,14 @@ pub enum Error {
 }
 
 pub fn solve(input: &str) -> Result<usize, Error> {
-    Ok(input.lines().count())
+    let mut counts = HashMap::new();
+    for line in input.lines() {
+        let id = line.parse::<usize>()?;
+        *counts.entry(id).or_insert(0usize) += 1;
+    }
+    let mut counts_vec = counts.into_iter().collect::<Vec<_>>();
+    counts_vec.sort_by_key(|&(_, count)| count);
+    Ok(counts_vec.into_iter().take(3).map(|(id, _)| id).product())
 }
 
 #[cfg(test)]
@@ -17,10 +25,9 @@ mod tests {
     const EXAMPLE: &str = include_str!("../example.txt");
 
     #[test]
-    #[ignore = "not done yet"]
     fn example() {
         let result = solve(EXAMPLE).unwrap();
-        assert_eq!(result, 42);
+        assert_eq!(result, 193050);
     }
 
     #[cfg(input_txt)]

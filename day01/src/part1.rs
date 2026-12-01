@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -10,9 +9,8 @@ pub enum Error {
 
 pub fn solve(input: &str) -> Result<usize, Error> {
     let mut counts = HashMap::new();
-    let ids = input.lines().map(|line| line.parse::<usize>());
-    for id in ids {
-        let id = id?;
+    for line in input.lines() {
+        let id = line.parse::<usize>()?;
         *counts.entry(id).or_insert(0usize) += 1;
     }
     let mut counts_vec = counts.into_iter().collect::<Vec<_>>();
