@@ -2,6 +2,9 @@
 members = ["day01"]
 resolver = "2"
 
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"
+
 [workspace.dependencies]
 itertools = "0.15.0"
 rayon = "1.10.0"

@@ -8,6 +8,9 @@ edition = "2024"
 [lib]
 doctest = false
 
+[lints]
+workspace = true
+
 [dependencies]
 thiserror.workspace = true
 
