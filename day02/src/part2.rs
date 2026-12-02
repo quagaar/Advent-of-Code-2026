@@ -10,7 +10,6 @@ pub fn solve(input: &str) -> Result<usize, Error> {
     let mut counts = [0, 0, 0, 0, 0, 0];
     for next in input.trim().chars() {
         match next {
-            // roygbv
             'r' => counts[0] += 1,
             'v' => counts[1] += 1,
             'b' => counts[2] += 1,
