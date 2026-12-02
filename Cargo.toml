@@ -1,13 +1,11 @@
 [workspace]
-members = [
-    "day01",
-    "day02",
-]
+members = ["day01", "day02"]
 resolver = "2"
 
 [workspace.dependencies]
 itertools = "0.15.0"
 rayon = "1.10.0"
+rstest = "0.29.1"
 thiserror = "2.0.11"
 
 [workspace.dependencies.criterion]

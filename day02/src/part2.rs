@@ -58,29 +58,16 @@ pub fn solve(input: &str) -> Result<usize, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
-    #[test]
-    fn example1() {
-        let result = solve("rybryb").unwrap();
-        assert_eq!(result, 32);
-    }
-
-    #[test]
-    fn example2() {
-        let result = solve("vrvbvg").unwrap();
-        assert_eq!(result, 33);
-    }
-
-    #[test]
-    fn example3() {
-        let result = solve("groovyyoyo").unwrap();
-        assert_eq!(result, 55);
-    }
-
-    #[test]
-    fn example4() {
-        let result = solve("roygbvroygbvroygbv").unwrap();
-        assert_eq!(result, 103);
+    #[rstest]
+    #[case("rybryb", 32)]
+    #[case("vrvbvg", 33)]
+    #[case("groovyyoyo", 55)]
+    #[case("roygbvroygbvroygbv", 103)]
+    fn example(#[case] input: &str, #[case] expected: usize) {
+        let result = solve(input).unwrap();
+        assert_eq!(result, expected);
     }
 
     #[cfg(input_txt)]

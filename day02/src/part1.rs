@@ -28,29 +28,16 @@ pub fn solve(input: &str) -> Result<usize, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
-    #[test]
-    fn example1() {
-        let result = solve("obbvb").unwrap();
-        assert_eq!(result, 16);
-    }
-
-    #[test]
-    fn example2() {
-        let result = solve("roygbv").unwrap();
-        assert_eq!(result, 11);
-    }
-
-    #[test]
-    fn example3() {
-        let result = solve("vbgyor").unwrap();
-        assert_eq!(result, 30);
-    }
-
-    #[test]
-    fn example4() {
-        let result = solve("vvvvvv").unwrap();
-        assert_eq!(result, 35);
+    #[rstest]
+    #[case("obbvb", 16)]
+    #[case("roygbv", 11)]
+    #[case("vbgyor", 30)]
+    #[case("vvvvvv", 35)]
+    fn example(#[case] input: &str, #[case] expected: usize) {
+        let result = solve(input).unwrap();
+        assert_eq!(result, expected);
     }
 
     #[cfg(input_txt)]
