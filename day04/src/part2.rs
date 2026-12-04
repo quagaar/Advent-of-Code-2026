@@ -1,3 +1,4 @@
+use itertools::Itertools;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -20,21 +21,20 @@ fn check_instructions<'a, T>(line: &T, length: usize) -> bool
 where
     T: Iterator<Item = &'a u8> + Clone,
 {
-    (0..length).all(|i| {
-        line.clone()
-            .skip(i)
-            .step_by(length)
-            .try_fold(b'?', |instruction, &character| {
-                if instruction == b'?' {
-                    Some(character)
-                } else if character != b'?' && character != instruction {
-                    None
-                } else {
-                    Some(instruction)
+    line.clone()
+        .chunks(length)
+        .into_iter()
+        .try_fold(vec![b'?'; length], |mut acc, chunk| {
+            for (i, &ch) in chunk.enumerate() {
+                if acc[i] == b'?' {
+                    acc[i] = ch;
+                } else if ch != b'?' && ch != acc[i] {
+                    return None;
                 }
-            })
-            .is_some()
-    })
+            }
+            Some(acc)
+        })
+        .is_some()
 }
 
 #[cfg(test)]
