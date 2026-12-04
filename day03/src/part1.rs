@@ -15,17 +15,19 @@ pub fn solve(input: &str) -> Result<usize, Error> {
     let map_size = map.len();
     assert!(map.iter().all(|row| row.len() == map_size));
     let mut squares = 0;
-    for square_size in 1..map_size {
-        for row in 0..map_size - square_size {
-            let top = map[row];
-            let bottom = map[row + square_size];
-            for col in 0..map_size - square_size {
-                if top[col] == b'#'
-                    && top[col + square_size] == b'#'
-                    && bottom[col] == b'#'
-                    && bottom[col + square_size] == b'#'
-                {
-                    squares += 1;
+    for row in 0..map_size - 1 {
+        let row_data = map[row];
+        for col in 0..map_size - 1 {
+            if row_data[col] == b'#' {
+                let max_square_size = map_size - row.max(col);
+                for square_size in 1..max_square_size {
+                    let bottom = map[row + square_size];
+                    if row_data[col + square_size] == b'#'
+                        && bottom[col] == b'#'
+                        && bottom[col + square_size] == b'#'
+                    {
+                        squares += 1;
+                    }
                 }
             }
         }
