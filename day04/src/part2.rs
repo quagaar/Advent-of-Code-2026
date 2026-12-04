@@ -2,19 +2,18 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("Error parsing input: {0}")]
-    ParsingError(#[from] std::num::ParseIntError),
+    #[error("No valid Length found")]
+    NoValidLength,
 }
 
 pub fn solve(input: &str) -> Result<usize, Error> {
     let bytes = input.as_bytes().iter().filter(|ch| **ch != b'\n');
     let total_length = bytes.clone().count();
-    for length in 1..total_length {
-        if check_instructions(&bytes, length) {
-            return Ok(length);
-        }
-    }
-    Ok(total_length)
+    (1..total_length)
+        .into_iter()
+        .find(|&length| check_instructions(&bytes, length))
+        .or(Some(total_length))
+        .ok_or(Error::NoValidLength)
 }
 
 fn check_instructions<'a, T>(line: &T, length: usize) -> bool
@@ -22,15 +21,19 @@ where
     T: Iterator<Item = &'a u8> + Clone,
 {
     (0..length).all(|i| {
-        let mut instruction = b'?';
-        for character in line.clone().skip(i).step_by(length) {
-            if instruction == b'?' {
-                instruction = *character;
-            } else if *character != b'?' && *character != instruction {
-                return false;
-            }
-        }
-        true
+        line.clone()
+            .skip(i)
+            .step_by(length)
+            .try_fold(b'?', |instruction, &character| {
+                if instruction == b'?' {
+                    Some(character)
+                } else if character != b'?' && character != instruction {
+                    None
+                } else {
+                    Some(instruction)
+                }
+            })
+            .is_some()
     })
 }
 
