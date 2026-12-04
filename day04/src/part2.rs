@@ -7,7 +7,7 @@ pub enum Error {
 }
 
 pub fn solve(input: &str) -> Result<usize, Error> {
-    let bytes = input.lines().flat_map(|line| line.as_bytes());
+    let bytes = input.as_bytes().iter().filter(|ch| **ch != b'\n');
     let total_length = bytes.clone().count();
     for length in 1..total_length {
         if check_instructions(&bytes, length) {
