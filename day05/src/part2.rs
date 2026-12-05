@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::str::FromStr;
 use thiserror::Error;
 
@@ -24,12 +24,12 @@ pub fn solve(input: &str) -> Result<usize, Error> {
         .map(Button::from_str)
         .collect::<Result<Vec<_>, Error>>()?;
     let mut numbers = HashSet::new();
-    let mut stack = Vec::new();
-    stack.push(0);
-    while let Some(acc) = stack.pop() {
-        if acc < 10000 && numbers.insert(acc) {
-            for button in &buttons {
-                stack.push(button.press(acc));
+    let mut next = VecDeque::from([0]);
+    while let Some(acc) = next.pop_front() {
+        for button in &buttons {
+            let acc = button.press(acc);
+            if acc < 10000 && numbers.insert(acc) {
+                next.push_back(acc);
             }
         }
     }
