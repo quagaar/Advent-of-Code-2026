@@ -11,16 +11,7 @@ pub enum Error {
 }
 
 pub fn solve(input: &str) -> Result<u16, Error> {
-    let mut grid = HashMap::new();
-    for line in input.lines() {
-        let (id, others) = line.split_once('-').unwrap();
-        let id = id.parse::<u16>()?;
-        for other in others.split(',') {
-            let other = other.parse::<u16>()?;
-            grid.entry(id).or_insert_with(Vec::new).push(other);
-            grid.entry(other).or_insert_with(Vec::new).push(id);
-        }
-    }
+    let grid = parse_input(input)?;
     let mut inner = grid
         .iter()
         .filter_map(|(&id, others)| (others.len() == 4).then_some(id))
@@ -34,6 +25,20 @@ pub fn solve(input: &str) -> Result<u16, Error> {
         inner = next;
     }
     inner.pop().ok_or(Error::NotFound)
+}
+
+fn parse_input(input: &str) -> Result<HashMap<u16, Vec<u16>>, Error> {
+    let mut grid = HashMap::new();
+    for line in input.lines() {
+        let (id, others) = line.split_once('-').unwrap();
+        let id = id.parse::<u16>()?;
+        for other in others.split(',') {
+            let other = other.parse::<u16>()?;
+            grid.entry(id).or_insert_with(Vec::new).push(other);
+            grid.entry(other).or_insert_with(Vec::new).push(id);
+        }
+    }
+    Ok(grid)
 }
 
 #[cfg(test)]
