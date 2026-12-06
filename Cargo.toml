@@ -1,16 +1,10 @@
 [workspace]
-members = [
-    "day01",
-    "day02",
-    "day03",
-    "day04",
-    "day05",
-    "day06",
-]
+members = ["day01", "day02", "day03", "day04", "day05", "day06"]
 resolver = "2"
 
 [workspace.dependencies]
 itertools = "0.15.0"
+pathfinding = "4.17.0"
 rayon = "1.10.0"
 rstest = "0.29.1"
 thiserror = "2.0.11"
