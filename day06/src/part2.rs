@@ -82,9 +82,9 @@ fn find_node_position(
 ) -> Result<(i32, i32), Error> {
     let grid = Grid::from_str(input)?;
     let mut fixed_pos = fixed_pos.to_vec();
-    let mut vectors = grid.calculate_diamonds(&fixed_pos, target)?;
+    let mut diamonds = grid.calculate_diamonds(&fixed_pos, target)?;
 
-    let mut results = intersections(&vectors);
+    let mut results = intersections(&diamonds);
 
     while results.len() > 1 {
         for (&id, _) in grid
@@ -97,11 +97,11 @@ fn find_node_position(
             if other_result.len() == 1 {
                 fixed_pos.push((id, other_result[0]));
                 let dist = grid.distance(id, target)?;
-                vectors.push(Diamond {
+                diamonds.push(Diamond {
                     distance: dist,
                     center: other_result[0],
                 });
-                results = intersections(&vectors);
+                results = intersections(&diamonds);
                 break;
             }
         }
@@ -114,42 +114,42 @@ fn distance(pos1: (i32, i32), pos2: (i32, i32)) -> i32 {
     pos1.0.abs_diff(pos2.0) as i32 + pos1.1.abs_diff(pos2.1) as i32
 }
 
-fn is_correct_distance(vectors: &[Diamond], pos: (i32, i32)) -> bool {
-    vectors
+fn is_correct_distance(diamonds: &[Diamond], pos: (i32, i32)) -> bool {
+    diamonds
         .iter()
         .all(|diamond| diamond.distance == distance(pos, diamond.center))
 }
 
-fn intersections(vectors: &[Diamond]) -> Vec<(i32, i32)> {
+fn intersections(diamonds: &[Diamond]) -> Vec<(i32, i32)> {
     let mut result = Vec::new();
-    if let Some(diamond) = vectors.first() {
+    if let Some(diamond) = diamonds.first() {
         for i in 0..diamond.distance {
             let ne_pos = (
                 diamond.center.0 + diamond.distance - i,
                 diamond.center.1 + i,
             );
-            if is_correct_distance(&vectors[1..], ne_pos) {
+            if is_correct_distance(&diamonds[1..], ne_pos) {
                 result.push(ne_pos);
             }
             let se_pos = (
                 diamond.center.0 - i,
                 diamond.center.1 + diamond.distance - i,
             );
-            if is_correct_distance(&vectors[1..], se_pos) {
+            if is_correct_distance(&diamonds[1..], se_pos) {
                 result.push(se_pos);
             }
             let sw_pos = (
                 diamond.center.0 - diamond.distance + i,
                 diamond.center.1 - i,
             );
-            if is_correct_distance(&vectors[1..], sw_pos) {
+            if is_correct_distance(&diamonds[1..], sw_pos) {
                 result.push(sw_pos);
             }
             let nw_pos = (
                 diamond.center.0 + i,
                 diamond.center.1 - diamond.distance + i,
             );
-            if is_correct_distance(&vectors[1..], nw_pos) {
+            if is_correct_distance(&diamonds[1..], nw_pos) {
                 result.push(nw_pos);
             }
         }
