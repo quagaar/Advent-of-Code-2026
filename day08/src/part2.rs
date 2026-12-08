@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -29,11 +30,13 @@ pub fn solve(input: &str) -> Result<String, Error> {
         .strip_prefix("Password length: ")
         .ok_or(Error::InvalidInput)?
         .parse::<usize>()?;
-    let mut password = String::new();
-    for i in 0..password_length {
-        let idx = get_index(seed.len(), password_start - 1 + i);
-        password.push(seed[idx] as char);
-    }
+    let password: String = (0..password_length)
+        .into_par_iter()
+        .map(|i| {
+            let idx = get_index(seed.len(), password_start - 1 + i);
+            seed[idx] as char
+        })
+        .collect();
     Ok(password)
 }
 
