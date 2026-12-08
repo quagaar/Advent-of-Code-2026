@@ -21,6 +21,7 @@ pub enum Error {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Instruction<'a> {
     At(i32, i32),
+    Alias(&'a str),
     From(i32, i32, &'a str),
     Between(&'a str, &'a str),
     ExtendsFrom(&'a str, &'a str),
@@ -33,6 +34,7 @@ impl Debug for Instruction<'_> {
             Instruction::From(dx, dy, other) => write!(f, "({}, {}) from {}", dx, dy, other),
             Instruction::Between(a, b) => write!(f, "between {} and {}", a, b),
             Instruction::ExtendsFrom(a, b) => write!(f, "extends from {} to {}", a, b),
+            Instruction::Alias(a) => write!(f, "alias {}", a),
         }
     }
 }
@@ -47,12 +49,14 @@ pub fn solve(input: &str) -> Result<(i32, i32), Error> {
 
 fn parse_input<'a>(input: &'a str) -> Result<InstructionMap<'a>, Error> {
     let mut result: InstructionMap<'a> = HashMap::new();
+    let mut vectors: HashMap<&str, HashMap<&str, (i32, i32)>> = HashMap::new();
     let mut betweens: HashMap<&str, Vec<(&'a str, &'a str)>> = HashMap::new();
 
     for line in input.lines() {
         let (id, instruction) = parse_line(line)?;
         match instruction {
             Instruction::Between(a, b) => {
+                // Add the reverse instruction for the "Between" relationship
                 result
                     .entry(a)
                     .or_default()
@@ -64,14 +68,50 @@ fn parse_input<'a>(input: &'a str) -> Result<InstructionMap<'a>, Error> {
                 betweens.entry(id).or_default().push((a, b));
             }
             Instruction::From(dx, dy, other) => {
+                // Add the reverse instruction for the "From" relationship
                 result
                     .entry(other)
                     .or_default()
                     .insert(Instruction::From(-dx, -dy, id));
+                // Store the vectors for later use
+                vectors.entry(id).or_default().insert(other, (dx, dy));
+                vectors.entry(other).or_default().insert(id, (-dx, -dy));
             }
             _ => {}
         }
         result.entry(id).or_default().insert(instruction);
+    }
+
+    // Extend vectors using the stored "From" relationships
+    let vectors_clone = vectors.clone();
+    for (id, links) in &mut vectors {
+        loop {
+            let new_links = extend_vectors(id, links, &vectors_clone);
+            if new_links.is_empty() {
+                break;
+            }
+            for (next, (dx, dy)) in new_links {
+                links.insert(next, (dx, dy));
+            }
+        }
+    }
+
+    // Find alias nodes using extended vectors
+    for (_id, links) in vectors {
+        for (other, (dx, dy)) in &links {
+            for (duplicate, (ddx, ddy)) in &links {
+                if other != duplicate && dx == ddx && dy == ddy {
+                    result
+                        .entry(*other)
+                        .or_default()
+                        .insert(Instruction::Alias(duplicate));
+                    result
+                        .entry(*duplicate)
+                        .or_default()
+                        .insert(Instruction::Alias(other));
+                }
+            }
+        }
     }
 
     let mut extra_instructions = vec![];
@@ -109,6 +149,26 @@ fn parse_input<'a>(input: &'a str) -> Result<InstructionMap<'a>, Error> {
     Ok(result)
 }
 
+fn extend_vectors<'a>(
+    id: &'a str,
+    links: &HashMap<&'a str, (i32, i32)>,
+    vectors: &HashMap<&'a str, HashMap<&'a str, (i32, i32)>>,
+) -> Vec<(&'a str, (i32, i32))> {
+    let mut new_links = vec![];
+    for (other, (dx, dy)) in links {
+        if let Some(next_links) = vectors.get(other) {
+            for (next, (other_dx, other_dy)) in next_links {
+                if *next != id && !links.contains_key(next) {
+                    let new_dx = dx + other_dx;
+                    let new_dy = dy + other_dy;
+                    new_links.push((*next, (new_dx, new_dy)));
+                }
+            }
+        }
+    }
+    new_links
+}
+
 fn parse_line<'a>(s: &'a str) -> Result<(&'a str, Instruction<'a>), Error> {
     let (id, remain) = s.split_once(" is ").ok_or(Error::InvalidInput)?;
     let instruction = match remain {
@@ -139,50 +199,74 @@ fn get_position<'a>(
     instruction_map: &mut InstructionMap<'a>,
     positions: &mut HashMap<&'a str, (i32, i32)>,
 ) -> Result<(i32, i32), Error> {
-    if let Some(&pos) = positions.get(id) {
-        return Ok(pos);
-    }
-    println!("Getting position for {}", id);
-    let instructions = instruction_map
-        .remove(id)
-        .ok_or(Error::InstructionNotFound(id.to_owned()))?;
-    // dbg!(&instructions);
-    for instruction in &instructions {
-        if let Ok(pos) = apply_instruction(instruction, instruction_map, positions) {
-            println!("Got position for {}", id);
-            positions.insert(id, pos);
+    loop {
+        if let Some(&pos) = positions.get(id) {
             return Ok(pos);
         }
+
+        // Attempt to resolve positions for all instructions in the map
+        // This is a shallow attempt to resolve positions based on the current known positions
+        let new_positions = instruction_map
+            .iter()
+            .filter_map(|(id, instructions)| {
+                for instruction in instructions {
+                    if let Some(pos) = apply_instruction(instruction, positions) {
+                        // println!("Got position for {}", id);
+                        return Some((*id, pos));
+                    }
+                }
+                None
+            })
+            .collect::<Vec<_>>();
+
+        // If no new positions were resolved, we cannot make further progress
+        if new_positions.is_empty() {
+            break;
+        }
+
+        // Insert the newly resolved positions into the positions map
+        for (id, pos) in new_positions {
+            println!("Found position for {} -> {:?}", id, pos);
+            positions.insert(id, pos);
+        }
+
+        // Remove instructions for positions that have been resolved
+        for id in positions.keys() {
+            instruction_map.remove(id);
+        }
     }
-    println!("Unable to get position for {}", id);
-    instruction_map.insert(id, instructions);
+
+    for (id, instructions) in instruction_map {
+        println!("{} : {:?}", id, instructions);
+    }
+
     Err(Error::UnableToSolve)
 }
 
 fn apply_instruction<'a>(
     instruction: &Instruction<'a>,
-    instructions: &mut InstructionMap<'a>,
-    positions: &mut HashMap<&'a str, (i32, i32)>,
-) -> Result<(i32, i32), Error> {
+    positions: &HashMap<&'a str, (i32, i32)>,
+) -> Option<(i32, i32)> {
     match instruction {
-        Instruction::At(x, y) => Ok((*x, *y)),
+        Instruction::At(x, y) => Some((*x, *y)),
+        Instruction::Alias(a) => positions.get(a).copied(),
         Instruction::From(dx, dy, other) => {
-            let (ox, oy) = get_position(other, instructions, positions)?;
-            Ok((ox + dx, oy + dy))
+            let (ox, oy) = positions.get(other)?;
+            Some((ox + dx, oy + dy))
         }
         Instruction::Between(a, b) => {
-            let (ax, ay) = get_position(a, instructions, positions)?;
-            let (bx, by) = get_position(b, instructions, positions)?;
+            let (ax, ay) = positions.get(a)?;
+            let (bx, by) = positions.get(b)?;
             let x = (ax + bx) / 2;
             let y = (ay + by) / 2;
-            Ok((x, y))
+            Some((x, y))
         }
         Instruction::ExtendsFrom(a, b) => {
-            let (ax, ay) = get_position(a, instructions, positions)?;
-            let (bx, by) = get_position(b, instructions, positions)?;
+            let (ax, ay) = positions.get(a)?;
+            let (bx, by) = positions.get(b)?;
             let dx = bx - ax;
             let dy = by - ay;
-            Ok((bx + dx, by + dy))
+            Some((bx + dx, by + dy))
         }
     }
 }
