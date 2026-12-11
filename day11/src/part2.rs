@@ -7,7 +7,6 @@ use nom::{
     multi::many1,
     sequence::{pair, preceded, terminated},
 };
-use std::collections::HashSet;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -87,40 +86,49 @@ fn parse_instructions(input: &str) -> IResult<&str, Vec<Instruction>> {
 }
 
 impl Instruction {
-    fn reverse(&self, acc: i64) -> Vec<i64> {
+    fn reverse(&self, acc: i64) -> (Option<i64>, Option<i64>) {
         let rev = match self.action {
             Action::Add(x) => acc - x,
             Action::SubFrom(x) => x - acc,
         };
         match self.condition {
-            None => vec![rev],
+            None => (Some(rev), None),
             Some(Condition::LessThan(x)) => match (rev < x, acc >= x) {
-                (true, true) => vec![rev, acc],
-                (true, false) => vec![rev],
-                (false, true) => vec![acc],
-                (false, false) => vec![],
+                (true, true) => (Some(rev), Some(acc)),
+                (true, false) => (Some(rev), None),
+                (false, true) => (Some(acc), None),
+                (false, false) => (None, None),
             },
             Some(Condition::GreaterThan(x)) => match (rev > x, acc <= x) {
-                (true, true) => vec![rev, acc],
-                (true, false) => vec![rev],
-                (false, true) => vec![acc],
-                (false, false) => vec![],
+                (true, true) => (Some(rev), Some(acc)),
+                (true, false) => (Some(rev), None),
+                (false, true) => (Some(acc), None),
+                (false, false) => (None, None),
             },
         }
     }
 }
 
+fn dfs(instructions: &[Instruction], acc: i64, results: &mut usize) {
+    if let Some((first, rest)) = instructions.split_first() {
+        let (prev_acc1, prev_acc2) = first.reverse(acc);
+        if let Some(prev_acc) = prev_acc1 {
+            dfs(rest, prev_acc, results);
+        }
+        if let Some(prev_acc) = prev_acc2 {
+            dfs(rest, prev_acc, results);
+        }
+    } else {
+        *results += 1;
+    }
+}
+
 pub fn solve(input: &str) -> Result<usize, Error> {
-    let (_, instructions) = parse_instructions(input)?;
-    Ok(instructions
-        .into_iter()
-        .rev()
-        .fold(HashSet::from([2026]), |acc, instruction| {
-            acc.into_iter()
-                .flat_map(|x| instruction.reverse(x).into_iter())
-                .collect()
-        })
-        .len())
+    let (_, mut instructions) = parse_instructions(input)?;
+    instructions.reverse();
+    let mut result = 0;
+    dfs(&instructions, 2026, &mut result);
+    Ok(result)
 }
 
 #[cfg(test)]
