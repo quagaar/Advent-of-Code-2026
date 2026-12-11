@@ -7,8 +7,6 @@ use thiserror::Error;
 pub enum Error {
     #[error("Invalid tile character")]
     InvalidTile(char),
-    #[error("Error parsing input: {0}")]
-    ParsingError(#[from] std::num::ParseIntError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
