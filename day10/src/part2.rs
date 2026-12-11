@@ -1,4 +1,4 @@
-use pathfinding::directed::dijkstra::dijkstra;
+use pathfinding::directed::astar::astar;
 use std::fmt::Display;
 use std::str::FromStr;
 use thiserror::Error;
@@ -22,6 +22,7 @@ struct TileMap(Box<[Box<[Tile]>]>);
 struct Region {
     map: TileMap,
     robots: Box<[(usize, usize)]>,
+    shelters: Box<[(usize, usize)]>,
 }
 
 impl TryFrom<u8> for Tile {
@@ -77,16 +78,30 @@ impl TileMap {
             .collect()
     }
 
+    fn heuristic(&self, robots: &[(usize, usize)], shelters: &[(usize, usize)]) -> usize {
+        robots
+            .iter()
+            .zip(shelters)
+            .map(|(&(r_row, r_col), &(s_row, s_col))| r_row.abs_diff(s_row) + r_col.abs_diff(s_col))
+            .max()
+            .unwrap_or(0)
+    }
+
     fn success(&self, robots: &[(usize, usize)]) -> bool {
         robots
             .iter()
             .all(|&(row, col)| self.0[row][col] == Tile::Shelter)
     }
 
-    fn get_steps(&self, robots: Box<[(usize, usize)]>) -> usize {
-        dijkstra(&robots, |pos| self.successors(pos), |pos| self.success(pos))
-            .unwrap()
-            .1
+    fn get_steps(&self, robots: Box<[(usize, usize)]>, shelters: &[(usize, usize)]) -> usize {
+        astar(
+            &robots,
+            |pos| self.successors(pos),
+            |pos| self.heuristic(pos, shelters),
+            |pos| self.success(pos),
+        )
+        .unwrap()
+        .1
     }
 }
 
@@ -95,6 +110,7 @@ impl FromStr for Region {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut robot_start = Vec::new();
+        let mut shelters = Vec::new();
         let rows: Result<Vec<_>, _> = s
             .lines()
             .enumerate()
@@ -106,6 +122,9 @@ impl FromStr for Region {
                         if b == b'@' {
                             robot_start.push((row, col));
                         }
+                        if b == b'S' {
+                            shelters.push((row, col));
+                        }
                         Tile::try_from(b)
                     })
                     .collect();
@@ -116,6 +135,7 @@ impl FromStr for Region {
         Ok(Region {
             map,
             robots: robot_start.into(),
+            shelters: shelters.into(),
         })
     }
 }
@@ -144,7 +164,7 @@ pub fn solve(input: &str) -> Result<usize, Error> {
 }
 
 fn minimum_steps(region: Region) -> usize {
-    region.map.get_steps(region.robots)
+    region.map.get_steps(region.robots, &region.shelters)
 }
 
 #[cfg(test)]
