@@ -270,33 +270,31 @@ impl<'a> Solver<'a> {
         }
     }
 
-    fn start_positions(&self, room_id: u8, recursion_depth: u8) -> Vec<Position> {
-        let mut positions = Vec::new();
+    fn build_start_positions(
+        &self,
+        room_id: u8,
+        recursion_depth: u8,
+        mut offset: i64,
+        states: &mut BTreeSet<(usize, Position)>,
+    ) {
         if recursion_depth <= self.recursion_levels {
             if let Some(room) = self.recursive.get(&room_id)
                 && let Some(tile_height) = self.tile_heights.get(recursion_depth as usize)
             {
-                for (r, row) in room.iter().enumerate() {
+                for row in room.iter() {
                     if let Some(next_room) = row.first() {
-                        let offset = (r * tile_height) as i64;
-                        positions.extend(
-                            self.start_positions(*next_room, recursion_depth + 1)
-                                .into_iter()
-                                .map(|(r, c)| (r + offset, c)),
-                        );
+                        self.build_start_positions(*next_room, recursion_depth + 1, offset, states);
                     }
+                    offset += *tile_height as i64;
                 }
             }
-        } else {
-            if let Some(room) = self.mundane.get(&room_id) {
-                for (r, row) in room.iter().enumerate() {
-                    if let Some(&b'.') = row.first() {
-                        positions.push((r as i64, 0));
-                    }
+        } else if let Some(room) = self.mundane.get(&room_id) {
+            for (r, row) in room.iter().enumerate() {
+                if row.first() == Some(&b'.') {
+                    states.insert((0, (offset + r as i64, 0)));
                 }
             }
         }
-        positions
     }
 
     fn shortest_distance(&self) -> Option<usize> {
@@ -308,18 +306,33 @@ impl<'a> Solver<'a> {
             let bottom = (tile_height * self.height - 1) as i64;
             let tile_right = (tile_width - 1) as i64;
             let tile_bottom = (tile_height - 1) as i64;
+            let mut min_col = 0;
             let mut visited = HashSet::new();
-            let mut next = self
-                .start_positions(b'T', 0)
-                .into_iter()
-                .map(|pos| (0, pos))
-                .collect::<BTreeSet<_>>();
+            println!("Starting shortest_distance computation");
+            let mut next = BTreeSet::new();
+            self.build_start_positions(b'T', 0, 0, &mut next);
+            println!("Initial next set size: {}", next.len());
             let mut memo = Memo::new();
+            let cleanup_interval = 1000000usize;
+            let mut cleanup_counter = cleanup_interval;
             while let Some((distance, pos)) = next.pop_first() {
                 if pos.1 == right {
                     return Some(distance);
                 }
-                if visited.insert(pos) {
+                println!("Current position: {:?}, distance: {}", pos, distance);
+                match cleanup_counter.checked_sub(1) {
+                    Some(new_counter) => cleanup_counter = new_counter,
+                    None => {
+                        println!("Performing cleanup at distance {}", distance);
+                        cleanup_counter = cleanup_interval;
+                        let new_min = next.iter().fold(pos.1, |acc, (_, (_, col))| acc.min(*col));
+                        if new_min > min_col {
+                            min_col = new_min;
+                            visited.retain(|&(_, col)| col >= min_col);
+                        }
+                    }
+                }
+                if pos.1 >= min_col && visited.insert(pos) {
                     let map_row = pos.0 as usize / tile_height;
                     let map_col = pos.1 as usize / tile_width;
                     if let Some(row) = room.get(map_row)
