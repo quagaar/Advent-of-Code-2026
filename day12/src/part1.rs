@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use thiserror::Error;
 
 const RECURSION_LEVELS: u8 = 8;
+const RECURSIVE_EXPANSION: u8 = 3;
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -106,9 +107,13 @@ impl<'a> Solver<'a> {
         if let Some(successors) = memo.get(&key) {
             successors.clone()
         } else if recursion_depth <= self.recursion_levels {
-            let successors = self.recursive_successors(room_id, recursion_depth, start, memo);
-            memo.insert(key, successors.clone());
-            successors
+            if recursion_depth > RECURSIVE_EXPANSION {
+                let successors = self.recursive_successors(room_id, recursion_depth, start, memo);
+                memo.insert(key, successors.clone());
+                successors
+            } else {
+                self.expanded_successors(room_id, recursion_depth, start, memo)
+            }
         } else {
             let successors = self.mundane_successors(room_id, start);
             memo.insert(key, successors.clone());
@@ -211,6 +216,60 @@ impl<'a> Solver<'a> {
         successors
     }
 
+    fn expanded_successors(
+        &self,
+        room_id: u8,
+        recursion_depth: u8,
+        start: Position,
+        memo: &mut Memo,
+    ) -> Vec<(Position, usize)> {
+        if let Some(room) = self.recursive.get(&room_id)
+            && let Some(tile_width) = self.tile_widths.get(recursion_depth as usize)
+            && let Some(tile_height) = self.tile_heights.get(recursion_depth as usize)
+        {
+            let right = (tile_width * self.width - 1) as i64;
+            let bottom = (tile_height * self.height - 1) as i64;
+            let tile_right = (tile_width - 1) as i64;
+            let tile_bottom = (tile_height - 1) as i64;
+            let map_row = start.0 as usize / tile_height;
+            let map_col = start.1 as usize / tile_width;
+            if let Some(row) = room.get(map_row)
+                && let Some(next_room) = row.get(map_col)
+            {
+                let tile_row = start.0 % *tile_height as i64;
+                let tile_col = start.1 % *tile_width as i64;
+                let row_offset = (map_row * tile_height) as i64;
+                let col_offset = (map_col * tile_width) as i64;
+                self.successors(*next_room, recursion_depth + 1, (tile_row, tile_col), memo)
+                    .into_iter()
+                    .map(|((row, col), distance)| {
+                        let nr = row + row_offset;
+                        let nc = col + col_offset;
+                        if nr > 0 && nr < bottom && nc > 0 && nc < right {
+                            if row == 0 {
+                                ((nr - 1, nc), distance + 1)
+                            } else if col == 0 {
+                                ((nr, nc - 1), distance + 1)
+                            } else if row == tile_bottom {
+                                ((nr + 1, nc), distance + 1)
+                            } else if col == tile_right {
+                                ((nr, nc + 1), distance + 1)
+                            } else {
+                                ((nr, nc), distance)
+                            }
+                        } else {
+                            ((nr, nc), distance)
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        }
+    }
+
     fn start_positions(&self, room_id: u8, recursion_depth: u8) -> Vec<Position> {
         let mut positions = Vec::new();
         if recursion_depth <= self.recursion_levels {
@@ -247,6 +306,8 @@ impl<'a> Solver<'a> {
         {
             let right = (tile_width * self.width - 1) as i64;
             let bottom = (tile_height * self.height - 1) as i64;
+            let tile_right = (tile_width - 1) as i64;
+            let tile_bottom = (tile_height - 1) as i64;
             let mut visited = HashSet::new();
             let mut next = self
                 .start_positions(b'T', 0)
@@ -278,10 +339,12 @@ impl<'a> Solver<'a> {
                                     next.insert((distance + d + 1, (nr - 1, nc)));
                                 } else if col == 0 {
                                     next.insert((distance + d + 1, (nr, nc - 1)));
-                                } else if row > col {
+                                } else if row == tile_bottom {
                                     next.insert((distance + d + 1, (nr + 1, nc)));
-                                } else {
+                                } else if col == tile_right {
                                     next.insert((distance + d + 1, (nr, nc + 1)));
+                                } else {
+                                    next.insert((distance + d, (nr, nc)));
                                 }
                             } else {
                                 next.insert((distance + d, (nr, nc)));
