@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use thiserror::Error;
 
 const RECURSION_LEVELS: u8 = 8;
-const RECURSIVE_EXPANSION: u8 = 3;
+const RECURSIVE_EXPANSION: u8 = 1;
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -270,31 +270,70 @@ impl<'a> Solver<'a> {
         }
     }
 
-    fn build_start_positions(
+    fn find_start_positions(
         &self,
         room_id: u8,
         recursion_depth: u8,
-        mut offset: i64,
-        states: &mut BTreeSet<(usize, Position)>,
-    ) {
-        if recursion_depth <= self.recursion_levels {
-            if let Some(room) = self.recursive.get(&room_id)
-                && let Some(tile_height) = self.tile_heights.get(recursion_depth as usize)
-            {
-                for row in room.iter() {
-                    if let Some(next_room) = row.first() {
-                        self.build_start_positions(*next_room, recursion_depth + 1, offset, states);
+        memo: &mut Memo,
+        positions_memo: &mut HashMap<(u8, u8), Vec<i64>>,
+    ) -> Vec<i64> {
+        if let Some(positions) = positions_memo.get(&(room_id, recursion_depth)) {
+            positions.clone()
+        } else {
+            let mut positions = Vec::new();
+            if recursion_depth <= self.recursion_levels {
+                if let Some(room) = self.recursive.get(&room_id)
+                    && let Some(tile_height) = self.tile_heights.get(recursion_depth as usize)
+                {
+                    let mut offset = 0;
+                    for row in room.iter() {
+                        if let Some(next_room) = row.first() {
+                            positions.extend(
+                                self.find_start_positions(
+                                    *next_room,
+                                    recursion_depth + 1,
+                                    memo,
+                                    positions_memo,
+                                )
+                                .into_iter()
+                                .map(|pos| pos + offset),
+                            );
+                        }
+                        offset += *tile_height as i64;
                     }
-                    offset += *tile_height as i64;
+                }
+            } else if let Some(room) = self.mundane.get(&room_id) {
+                for (r, row) in room.iter().enumerate() {
+                    if row.first() == Some(&b'.') {
+                        positions.push(r as i64);
+                    }
                 }
             }
-        } else if let Some(room) = self.mundane.get(&room_id) {
-            for (r, row) in room.iter().enumerate() {
-                if row.first() == Some(&b'.') {
-                    states.insert((0, (offset + r as i64, 0)));
-                }
+            if recursion_depth > RECURSIVE_EXPANSION {
+                positions.retain(|pos| {
+                    !self
+                        .successors(room_id, recursion_depth, (*pos, 0), memo)
+                        .is_empty()
+                });
             }
+            positions_memo
+                .entry((room_id, recursion_depth))
+                .or_insert(positions.clone());
+            positions
         }
+    }
+
+    fn build_initial_states(
+        &self,
+        room_id: u8,
+        recursion_depth: u8,
+        memo: &mut Memo,
+    ) -> BTreeSet<(usize, Position)> {
+        let mut positions_memo = HashMap::new();
+        self.find_start_positions(room_id, recursion_depth, memo, &mut positions_memo)
+            .into_iter()
+            .map(|pos| (0, (pos, 0)))
+            .collect()
     }
 
     fn shortest_distance(&self) -> Option<usize> {
@@ -308,22 +347,18 @@ impl<'a> Solver<'a> {
             let tile_bottom = (tile_height - 1) as i64;
             let mut min_col = 0;
             let mut visited = HashSet::new();
-            println!("Starting shortest_distance computation");
-            let mut next = BTreeSet::new();
-            self.build_start_positions(b'T', 0, 0, &mut next);
-            println!("Initial next set size: {}", next.len());
             let mut memo = Memo::new();
+            let mut next = self.build_initial_states(b'T', 0, &mut memo);
+            // dbg!(next.len());
             let cleanup_interval = 1000000usize;
             let mut cleanup_counter = cleanup_interval;
             while let Some((distance, pos)) = next.pop_first() {
                 if pos.1 == right {
                     return Some(distance);
                 }
-                println!("Current position: {:?}, distance: {}", pos, distance);
                 match cleanup_counter.checked_sub(1) {
                     Some(new_counter) => cleanup_counter = new_counter,
                     None => {
-                        println!("Performing cleanup at distance {}", distance);
                         cleanup_counter = cleanup_interval;
                         let new_min = next.iter().fold(pos.1, |acc, (_, (_, col))| acc.min(*col));
                         if new_min > min_col {
